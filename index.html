@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Script Teleprompter — Free Tool for Creators</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0a0a; --surface: #141414; --surface2: #1e1e1e; --border: #2a2a2a;
+    --text: #e8e8e8; --text-dim: #666; --accent: #ff4d4d; --accent-hover: #ff6666;
+    --radius: 8px; --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; overflow: hidden; }
+
+  /* Setup screen */
+  .setup-screen { display: flex; min-height: 100vh; }
+  .setup-screen.hidden { display: none; }
+
+  .setup-left { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 60px; max-width: 600px; }
+  .setup-left h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; letter-spacing: -0.5px; }
+  .setup-left p { color: var(--text-dim); margin-bottom: 32px; font-size: 15px; }
+  .badge { background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 20px; display: inline-block; margin-bottom: 16px; }
+
+  .form-group { margin-bottom: 18px; }
+  .form-group label { display: block; font-size: 13px; color: var(--text-dim); margin-bottom: 6px; font-weight: 500; }
+  .form-group textarea, .form-group input, .form-group select {
+    width: 100%; padding: 12px 14px; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text); font-size: 14px; font-family: var(--font); transition: border-color 0.2s;
+  }
+  .form-group textarea:focus, .form-group input:focus { outline: none; border-color: var(--accent); }
+  .form-group textarea { resize: vertical; min-height: 200px; line-height: 1.7; }
+
+  .settings-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+
+  .btn {
+    padding: 12px 24px; border: none; border-radius: var(--radius); font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s; font-family: var(--font);
+  }
+  .btn-primary { background: var(--accent); color: #fff; width: 100%; }
+  .btn-primary:hover { background: var(--accent-hover); }
+
+  .setup-right { flex: 1; background: var(--surface); display: flex; align-items: center; justify-content: center; border-left: 1px solid var(--border); }
+  .preview-box { padding: 40px; text-align: center; }
+  .preview-box .icon { font-size: 64px; margin-bottom: 16px; opacity: 0.3; }
+  .preview-box p { color: var(--text-dim); font-size: 14px; }
+
+  .word-count { font-size: 13px; color: var(--text-dim); margin-top: 6px; }
+  .est-time { color: var(--accent); font-weight: 500; }
+
+  /* Teleprompter screen */
+  .prompter-screen { display: none; flex-direction: column; height: 100vh; width: 100vw; background: #000; position: fixed; top: 0; left: 0; z-index: 100; }
+  .prompter-screen.active { display: flex; }
+
+  .prompter-controls {
+    display: flex; align-items: center; gap: 12px; padding: 12px 24px;
+    background: rgba(20,20,20,0.95); border-bottom: 1px solid #222; backdrop-filter: blur(8px);
+    z-index: 10; flex-shrink: 0;
+  }
+  .ctrl-btn {
+    width: 44px; height: 44px; border-radius: 50%; border: 1px solid #333; background: #1a1a1a;
+    color: #fff; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+  }
+  .ctrl-btn:hover { border-color: var(--accent); background: #2a1a1a; }
+  .ctrl-btn.active { background: var(--accent); border-color: var(--accent); }
+
+  .speed-display { color: var(--text-dim); font-size: 13px; min-width: 60px; text-align: center; }
+  .speed-display span { color: var(--text); font-weight: 600; font-size: 15px; }
+
+  .progress-bar { flex: 1; height: 4px; background: #222; border-radius: 2px; overflow: hidden; cursor: pointer; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s; width: 0%; }
+
+  .time-display { color: var(--text-dim); font-size: 13px; min-width: 50px; }
+
+  .ctrl-text-btn {
+    padding: 8px 14px; border: 1px solid #333; border-radius: 6px; background: #1a1a1a;
+    color: #ddd; font-size: 13px; cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .ctrl-text-btn:hover { border-color: var(--accent); color: #fff; }
+
+  .prompter-body {
+    flex: 1; overflow: hidden; position: relative; display: flex; justify-content: center;
+  }
+
+  .prompter-text-wrapper {
+    width: 100%; max-width: 900px; padding: 0 60px; position: relative;
+  }
+
+  .prompter-text {
+    font-size: 48px; line-height: 1.6; font-weight: 600; color: #fff;
+    transition: transform 0.05s linear; padding-top: 45vh; padding-bottom: 55vh;
+    will-change: transform;
+  }
+
+  .guide-line {
+    position: absolute; top: 45%; left: 0; right: 0; height: 2px; background: var(--accent);
+    opacity: 0.4; pointer-events: none; z-index: 5;
+  }
+  .guide-zone {
+    position: absolute; top: calc(45% - 40px); left: 0; right: 0; height: 80px;
+    background: linear-gradient(to bottom, rgba(255,77,77,0.03), rgba(255,77,77,0.06), rgba(255,77,77,0.03));
+    pointer-events: none; z-index: 4;
+  }
+
+  .mirror .prompter-text { transform: scaleX(-1); }
+
+  @media (max-width: 768px) {
+    .setup-screen { flex-direction: column; }
+    .setup-left { padding: 32px 20px; max-width: 100%; }
+    .setup-right { display: none; }
+    .settings-row { grid-template-columns: 1fr; }
+    .prompter-text { font-size: 32px; padding-left: 20px; padding-right: 20px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="setup-screen" id="setupScreen">
+  <div class="setup-left">
+    <span class="badge">FREE</span>
+    <h1>Script Teleprompter</h1>
+    <p>Paste your script, adjust the speed, and start rolling. Works right in your browser.</p>
+
+    <div class="form-group">
+      <label>Your Script</label>
+      <textarea id="scriptInput" placeholder="Paste your script here...
+
+Tip: Use blank lines to create natural pauses in your reading." oninput="updateWordCount()"></textarea>
+      <div class="word-count" id="wordCount">0 words — Est. reading time: <span class="est-time">0:00</span></div>
+    </div>
+
+    <div class="settings-row">
+      <div class="form-group">
+        <label>Font Size</label>
+        <select id="fontSize">
+          <option value="32">Small (32px)</option>
+          <option value="40">Medium (40px)</option>
+          <option value="48" selected>Large (48px)</option>
+          <option value="60">Extra Large (60px)</option>
+          <option value="72">Huge (72px)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Scroll Speed</label>
+        <select id="scrollSpeed">
+          <option value="0.5">Very Slow</option>
+          <option value="1">Slow</option>
+          <option value="1.5" selected>Medium</option>
+          <option value="2">Fast</option>
+          <option value="3">Very Fast</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Text Color</label>
+        <select id="textColor">
+          <option value="#ffffff">White</option>
+          <option value="#e8e8e8">Light Gray</option>
+          <option value="#fbbf24">Yellow</option>
+          <option value="#22c55e">Green</option>
+        </select>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" onclick="startPrompter()">Start Teleprompter</button>
+  </div>
+
+  <div class="setup-right">
+    <div class="preview-box">
+      <div class="icon">📜</div>
+      <p>Your script will scroll smoothly across the screen.<br>Control speed with keyboard or on-screen controls.</p>
+      <p style="margin-top: 16px; font-size: 12px; color: #444;">
+        Spacebar = Play/Pause &nbsp; | &nbsp; ↑↓ = Speed &nbsp; | &nbsp; Esc = Exit
+      </p>
+    </div>
+  </div>
+</div>
+
+<div class="prompter-screen" id="prompterScreen">
+  <div class="prompter-controls">
+    <button class="ctrl-btn" id="playBtn" onclick="togglePlay()" title="Play / Pause">▶</button>
+    <button class="ctrl-btn" onclick="resetScroll()" title="Reset">⏮</button>
+    <button class="ctrl-btn" onclick="adjustSpeed(-0.25)" title="Slower">−</button>
+    <div class="speed-display"><span id="speedVal">1.5</span>x</div>
+    <button class="ctrl-btn" onclick="adjustSpeed(0.25)" title="Faster">+</button>
+    <div class="progress-bar" id="progressBar" onclick="seekProgress(event)">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="time-display" id="timeDisplay">0:00</div>
+    <button class="ctrl-text-btn" onclick="toggleMirror()" id="mirrorBtn">Mirror</button>
+    <button class="ctrl-text-btn" onclick="exitPrompter()">✕ Exit</button>
+  </div>
+
+  <div class="prompter-body" id="prompterBody">
+    <div class="guide-zone"></div>
+    <div class="guide-line"></div>
+    <div class="prompter-text-wrapper">
+      <div class="prompter-text" id="prompterText"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let isPlaying = false;
+let scrollPos = 0;
+let speed = 1.5;
+let animFrame = null;
+let lastTime = 0;
+let isMirrored = false;
+
+function updateWordCount() {
+  const text = document.getElementById('scriptInput').value.trim();
+  const words = text ? text.split(/\s+/).length : 0;
+  const mins = Math.floor(words / 150);
+  const secs = Math.round((words / 150 - mins) * 60);
+  document.getElementById('wordCount').innerHTML =
+    `${words} words — Est. reading time: <span class="est-time">${mins}:${secs.toString().padStart(2,'0')}</span>`;
+}
+
+function startPrompter() {
+  const script = document.getElementById('scriptInput').value.trim();
+  if (!script) { alert('Please paste your script first!'); return; }
+
+  const fontSize = document.getElementById('fontSize').value;
+  const color = document.getElementById('textColor').value;
+  speed = parseFloat(document.getElementById('scrollSpeed').value);
+
+  const prompterText = document.getElementById('prompterText');
+  prompterText.innerHTML = script.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>');
+  prompterText.style.fontSize = fontSize + 'px';
+  prompterText.style.color = color;
+
+  document.getElementById('setupScreen').classList.add('hidden');
+  document.getElementById('prompterScreen').classList.add('active');
+  document.getElementById('speedVal').textContent = speed;
+
+  scrollPos = 0;
+  isPlaying = false;
+  updatePrompt();
+}
+
+function exitPrompter() {
+  isPlaying = false;
+  if (animFrame) cancelAnimationFrame(animFrame);
+  document.getElementById('prompterScreen').classList.remove('active');
+  document.getElementById('setupScreen').classList.remove('hidden');
+}
+
+function togglePlay() {
+  isPlaying = !isPlaying;
+  document.getElementById('playBtn').textContent = isPlaying ? '⏸' : '▶';
+  document.getElementById('playBtn').classList.toggle('active', isPlaying);
+  if (isPlaying) {
+    lastTime = performance.now();
+    animate();
+  }
+}
+
+function animate() {
+  if (!isPlaying) return;
+  const now = performance.now();
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+
+  scrollPos += speed * 60 * dt;
+  updatePrompt();
+  animFrame = requestAnimationFrame(animate);
+}
+
+function updatePrompt() {
+  const el = document.getElementById('prompterText');
+  el.style.transform = `translateY(-${scrollPos}px)` + (isMirrored ? ' scaleX(-1)' : '');
+
+  // Progress
+  const maxScroll = el.scrollHeight - window.innerHeight * 0.5;
+  const pct = Math.min(100, (scrollPos / maxScroll) * 100);
+  document.getElementById('progressFill').style.width = pct + '%';
+
+  // Time estimate
+  const wordsPerSec = 2.5 * speed;
+  const totalWords = document.getElementById('scriptInput').value.trim().split(/\s+/).length;
+  const wordsRead = Math.floor(totalWords * (pct / 100));
+  const secsElapsed = Math.floor(wordsRead / wordsPerSec);
+  const m = Math.floor(secsElapsed / 60);
+  const s = secsElapsed % 60;
+  document.getElementById('timeDisplay').textContent = `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function adjustSpeed(delta) {
+  speed = Math.max(0.25, Math.min(5, speed + delta));
+  speed = Math.round(speed * 100) / 100;
+  document.getElementById('speedVal').textContent = speed;
+}
+
+function resetScroll() {
+  scrollPos = 0;
+  updatePrompt();
+}
+
+function toggleMirror() {
+  isMirrored = !isMirrored;
+  document.getElementById('mirrorBtn').style.color = isMirrored ? 'var(--accent)' : '';
+  document.getElementById('mirrorBtn').style.borderColor = isMirrored ? 'var(--accent)' : '';
+  updatePrompt();
+}
+
+function seekProgress(e) {
+  const rect = e.target.getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  const el = document.getElementById('prompterText');
+  const maxScroll = el.scrollHeight - window.innerHeight * 0.5;
+  scrollPos = pct * maxScroll;
+  updatePrompt();
+}
+
+// Keyboard controls
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('prompterScreen').classList.contains('active')) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'ArrowUp') { e.preventDefault(); adjustSpeed(0.25); }
+  if (e.code === 'ArrowDown') { e.preventDefault(); adjustSpeed(-0.25); }
+  if (e.code === 'Escape') { exitPrompter(); }
+  if (e.code === 'KeyR') { resetScroll(); }
+  if (e.code === 'KeyM') { toggleMirror(); }
+});
+</script>
+</body>
+</html>
